@@ -18,9 +18,9 @@ Optimizado para funcionar con máxima fluidez y mínimo consumo en dispositivos 
 | :---: | :---: | :---: |
 | ![Biblioteca EpicMusic](docs/screenshots/01_biblioteca_epicmusic.png) | ![Cola Ponderada](docs/screenshots/02_cola_ponderada.png) | ![Diálogo Eliminar](docs/screenshots/07_dialogo_eliminar.png) |
 
-| Visualizador `Espejo` | Drop / `beatPulse` sincronizado | Visualizador `Neón` | Visualizador `Radar` |
+| Visualizador simétrico CAVA v3 | Luz **`● BAJOS`** activa | Luz **`● MELODÍA`** activa | Visualizador `Radar` |
 | :---: | :---: | :---: | :---: |
-| ![Modo Espejo](docs/screenshots/03_visualizador_espejo.png) | ![Drop BeatPulse](docs/screenshots/04_visualizador_drop_beatpulse.png) | ![Modo Neón](docs/screenshots/05_visualizador_neon.png) | ![Modo Radar](docs/screenshots/06_visualizador_radar.png) |
+| ![Simétrico CAVA v3](docs/screenshots/03_visualizador_espejo.png) | ![Luz Bajos](docs/screenshots/04_visualizador_drop_beatpulse.png) | ![Luz Melodía](docs/screenshots/05_visualizador_neon.png) | ![Modo Radar](docs/screenshots/06_visualizador_radar.png) |
 
 | Notificación persistente | Pantalla de bloqueo |
 | :---: | :---: |
@@ -37,10 +37,11 @@ Optimizado para funcionar con máxima fluidez y mínimo consumo en dispositivos 
   - `1★` → **`2x`** (tercer nivel)
   - `0★` → **`1x`** (sin calificar)
   - Las calificaciones y preferencias se persisten en **Room SQLite**.
-- **Visualizador frenético tipo CAVA (`FftAudioProcessor` + `SpectrumProcessor`):**
-  - **FFT Cooley-Tukey de 1024 muestras** en Kotlin puro directamente desde el flujo PCM de `ExoPlayer` (pass-through intacto, sin necesitar `RECORD_AUDIO`).
-  - Detección de transientes por **Spectral Flux** separado para bombos (`beatPulse`, `45–130 Hz`) y cajas/drops agudos (`flashPulse`, `1.2–7.5 kHz`).
-  - **Cola de retardo sincronizada** drenada a 60 Hz (`180 ms` por defecto, con chip rápido para alternar entre `0 / 120 / 180 / 260 ms` según altavoz o Bluetooth).
+- **Visualizador orgánico simétrico tipo CAVA 1.0.0 (`FftAudioProcessor` + `SpectrumProcessor`):**
+  - **FFT Cooley-Tukey de 2048 muestras** (`~21.5 Hz/bin`) cubriendo **`25 Hz – 18.000 Hz`** directamente desde el flujo PCM de `ExoPlayer` (sin `RECORD_AUDIO`, sin retardo artificial).
+  - **Física orgánica:** `autosens` dinámico, **suavizado Monstercat** entre barras vecinas y **gravedad parabólica**.
+  - **Simetría duplicada desde el centro:** `20` bandas únicas reflejadas en **`40` barras** (`Agudos ← Melodía ← Bajos | Bajos → Melodía → Agudos`).
+  - **Luces duales independientes:** **`● BAJOS`** (`25–250 Hz`, golpe seco + shockwave central) y **`● MELODÍA`** (`250–4.000 Hz` + aire `4–18 kHz`, brillo fluido).
   - 3 modos intercambiables con un toque: **`Espejo`**, **`Neón`** y **`Radar`**.
   - **0% CPU en segundo plano:** el análisis FFT se apaga automáticamente al salir de la pestaña **Reproductor**, minimizar o apagar la pantalla.
 - **Segundo plano, notificación persistente y pantalla de bloqueo:**
@@ -52,9 +53,9 @@ Optimizado para funcionar con máxima fluidez y mínimo consumo en dispositivos 
 
 ## Rendimiento medido (`Xiaomi M2010J19SL`, Android 11)
 
-| Métrica | `v2.1 debug` | `v2.2 release` (R8 + AOT + SQL) | Mejora |
+| Métrica | `v2.1 debug` | `v3.0 release` (R8 + AOT + SQL) | Mejora |
 | :--- | :---: | :---: | :---: |
-| **Arranque en frío (`am start -W`)** | `3730 ms` (`3.73 s`) | **`730 ms` (`0.73 s`)** | **5.1x más rápido (−80.4%)** |
+| **Arranque en frío (`am start -W`)** | `3730 ms` (`3.73 s`) | **`684 ms` (`0.68 s`)** | **5.5x más rápido (−81.7%)** |
 | **Tamaño del APK** | `19 MB` | **`2.1 MB`** | **−89%** |
 | **RAM total (`TOTAL PSS`)** | `151 MB` | **`91.9 MB`** | **−39%** |
 | **RAM privada (`Private Dirty`)** | `124.7 MB` | **`50.5 MB`** | **−59.5%** |

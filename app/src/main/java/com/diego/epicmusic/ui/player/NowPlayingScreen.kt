@@ -86,10 +86,9 @@ fun NowPlayingScreen(
     val bars by SpectrumHub.bars.collectAsState()
     val peaks by SpectrumHub.peaks.collectAsState()
     val bassEnergy by SpectrumHub.bassEnergy.collectAsState()
-    val highEnergy by SpectrumHub.highEnergy.collectAsState()
+    val melodyEnergy by SpectrumHub.melodyEnergy.collectAsState()
     val beatPulse by SpectrumHub.beatPulse.collectAsState()
-    val flashPulse by SpectrumHub.flashPulse.collectAsState()
-    val syncDelayMs by SpectrumHub.syncDelayMs.collectAsState()
+    val melodyPulse by SpectrumHub.melodyPulse.collectAsState()
 
     var vizModeName by rememberSaveable { mutableStateOf(VisualizerMode.MIRROR.name) }
     val vizMode = VisualizerMode.entries.firstOrNull { it.name == vizModeName } ?: VisualizerMode.MIRROR
@@ -114,21 +113,23 @@ fun NowPlayingScreen(
         0f
     }
 
-    val primaryAura = lerp(NeonViolet, NeonPink, (beatPulse * 0.75f + highEnergy * 0.25f).coerceIn(0f, 1f))
-    val secondaryAura = lerp(NeonCyan, PeakAmber, (beatPulse * 0.55f + flashPulse * 0.45f).coerceIn(0f, 1f))
+    val bassColor = lerp(NeonCyan, NeonPink, (beatPulse * 0.85f + bassEnergy * 0.15f).coerceIn(0f, 1f))
+    val melodyColor = lerp(NeonViolet, PeakAmber, (melodyPulse * 0.75f + melodyEnergy * 0.25f).coerceIn(0f, 1f))
+    val primaryAura = bassColor
+    val secondaryAura = melodyColor
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(BgAbyssal)
             .drawBehind {
-                val radius = size.minDimension * (0.60f + bassEnergy * 0.24f + beatPulse * 0.28f + flashPulse * 0.14f)
+                val radius = size.minDimension * (0.58f + bassEnergy * 0.22f + beatPulse * 0.26f)
                 val center = Offset(size.width * 0.5f, size.height * 0.36f)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            primaryAura.copy(alpha = (0.16f + bassEnergy * 0.22f + beatPulse * 0.26f).coerceAtMost(0.58f)),
-                            secondaryAura.copy(alpha = (0.06f + highEnergy * 0.12f + flashPulse * 0.20f).coerceAtMost(0.36f)),
+                            primaryAura.copy(alpha = (0.14f + bassEnergy * 0.20f + beatPulse * 0.26f).coerceAtMost(0.55f)),
+                            secondaryAura.copy(alpha = (0.06f + melodyEnergy * 0.14f + melodyPulse * 0.16f).coerceAtMost(0.34f)),
                             Color.Transparent
                         ),
                         center = center,
@@ -194,8 +195,8 @@ fun NowPlayingScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Reactive neon circular emblem that punches with beatPulse + flashPulse
-            val emblemScale = 1f + beatPulse * 0.18f + bassEnergy * 0.06f + flashPulse * 0.06f
+            // Reactive neon circular emblem: escala con BAJOS, halo brilla con MELODÍA
+            val emblemScale = 1f + beatPulse * 0.17f + bassEnergy * 0.05f
             Box(
                 modifier = Modifier
                     .size(102.dp)
@@ -254,60 +255,82 @@ fun NowPlayingScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Compact visualizer style selector
+            // Visualizer style selector (sin botón de 180ms) + indicadores duales BAJOS / MELODÍA
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                VisualizerMode.entries.forEach { mode ->
-                    val selected = mode == vizMode
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) primaryAura.copy(alpha = 0.24f) else BgSurface,
-                        modifier = Modifier
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) secondaryAura else Color(0xFF25253A),
-                                shape = RoundedCornerShape(12.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    VisualizerMode.entries.forEach { mode ->
+                        val selected = mode == vizMode
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) primaryAura.copy(alpha = 0.24f) else BgSurface,
+                            modifier = Modifier
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) secondaryAura else Color(0xFF25253A),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { vizModeName = mode.name }
+                        ) {
+                            Text(
+                                text = mode.label,
+                                color = if (selected) TextPrimary else TextSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             )
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { vizModeName = mode.name }
-                    ) {
-                        Text(
-                            text = mode.label,
-                            color = if (selected) TextPrimary else TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        )
+                        }
                     }
                 }
-                // Ajuste fino de sincronía de audio (0 / 120 / 180 / 260 ms)
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = BgSurface,
-                    modifier = Modifier
-                        .border(
-                            width = 1.dp,
-                            color = PeakAmber.copy(alpha = 0.65f),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { SpectrumHub.cycleSyncDelay() }
+
+                // Indicadores de luz independientes: BAJOS y MELODÍA
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "${syncDelayMs}ms",
-                        color = PeakAmber,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size((7f + beatPulse * 4f).dp)
+                                .clip(CircleShape)
+                                .background(bassColor.copy(alpha = (0.35f + beatPulse * 0.65f).coerceIn(0f, 1f)))
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "BAJOS",
+                            color = bassColor.copy(alpha = (0.55f + beatPulse * 0.45f).coerceIn(0f, 1f)),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size((7f + melodyPulse * 3.5f).dp)
+                                .clip(CircleShape)
+                                .background(melodyColor.copy(alpha = (0.35f + melodyPulse * 0.65f).coerceIn(0f, 1f)))
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "MELODÍA",
+                            color = melodyColor.copy(alpha = (0.55f + melodyPulse * 0.45f).coerceIn(0f, 1f)),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Wide vibrant visualizer
+            // Wide vibrant symmetric visualizer
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -315,17 +338,17 @@ fun NowPlayingScreen(
                     .clip(RoundedCornerShape(22.dp))
                     .background(BgSurface.copy(alpha = 0.58f))
                     .border(
-                        width = (1f + beatPulse * 1.8f + flashPulse * 1.2f).dp,
-                        color = lerp(primaryAura, secondaryAura, flashPulse).copy(alpha = (0.20f + beatPulse * 0.55f + flashPulse * 0.3f).coerceAtMost(0.95f)),
+                        width = (1f + beatPulse * 1.8f + melodyPulse * 1.0f).dp,
+                        color = lerp(primaryAura, secondaryAura, melodyPulse).copy(alpha = (0.20f + beatPulse * 0.52f + melodyPulse * 0.28f).coerceAtMost(0.95f)),
                         shape = RoundedCornerShape(22.dp)
                     )
-                    .padding(horizontal = 10.dp, vertical = 12.dp)
+                    .padding(horizontal = 8.dp, vertical = 12.dp)
             ) {
                 CavaVisualizerCanvas(
                     bars = bars,
                     peaks = peaks,
                     beatPulse = beatPulse,
-                    flashPulse = flashPulse,
+                    melodyPulse = melodyPulse,
                     mode = vizMode,
                     modifier = Modifier.fillMaxSize()
                 )

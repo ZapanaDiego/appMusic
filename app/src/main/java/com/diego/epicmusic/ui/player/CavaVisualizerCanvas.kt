@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import com.diego.epicmusic.ui.theme.NeonCyan
@@ -28,7 +29,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private val NeonMint = Color(0xFF00FFA3)
-private val NeonOrange = Color(0xFFFF6B00)
 
 enum class VisualizerMode(val label: String) {
     MIRROR("Espejo"),
@@ -43,139 +43,145 @@ fun CavaVisualizerCanvas(
     modifier: Modifier = Modifier,
     mirrored: Boolean = true,
     beatPulse: Float = 0f,
-    flashPulse: Float = 0f,
+    melodyPulse: Float = 0f,
     mode: VisualizerMode = if (mirrored) VisualizerMode.MIRROR else VisualizerMode.NEON
 ) {
     Canvas(modifier = modifier) {
-        val count = bars.size
-        if (count == 0) return@Canvas
+        if (bars.isEmpty()) return@Canvas
 
         when (mode) {
-            VisualizerMode.RADAR -> drawRadialSpectrum(bars, peaks, beatPulse, flashPulse)
-            VisualizerMode.MIRROR -> drawBarSpectrum(bars, peaks, beatPulse, flashPulse, mirrored = true)
-            VisualizerMode.NEON -> drawBarSpectrum(bars, peaks, beatPulse, flashPulse, mirrored = false)
+            VisualizerMode.RADAR -> drawRadialSpectrum(bars, peaks, beatPulse, melodyPulse)
+            VisualizerMode.MIRROR -> drawSymmetricBarSpectrum(bars, peaks, beatPulse, melodyPulse, mirrored = true)
+            VisualizerMode.NEON -> drawSymmetricBarSpectrum(bars, peaks, beatPulse, melodyPulse, mirrored = false)
         }
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBarSpectrum(
+/**
+ * Dibuja las 40 barras simétricas desde el centro:
+ *   [Agudos ← Melodía ← Bajos | Bajos → Melodía → Agudos]
+ * con color y brillo diferenciados entre BAJOS (centro) y MELODÍA/AGUDOS (laterales).
+ */
+private fun DrawScope.drawSymmetricBarSpectrum(
     bars: FloatArray,
     peaks: FloatArray,
     beatPulse: Float,
-    flashPulse: Float,
+    melodyPulse: Float,
     mirrored: Boolean
 ) {
     val count = bars.size
     val totalWidth = size.width
     val totalHeight = size.height
     val slotWidth = totalWidth / count
-    val gap = (slotWidth * 0.24f).coerceAtLeast(2f)
-    val barWidth = (slotWidth - gap).coerceAtLeast(2.5f)
+    val gap = (slotWidth * 0.24f).coerceAtLeast(1.8f)
+    val barWidth = (slotWidth - gap).coerceAtLeast(2.2f)
     val cornerRadius = CornerRadius(barWidth * 0.45f, barWidth * 0.45f)
 
     val baselineY = if (mirrored) totalHeight * 0.68f else totalHeight * 0.94f
     val maxBarHeight = baselineY - totalHeight * 0.08f
     val mirrorMaxHeight = totalHeight - baselineY - totalHeight * 0.04f
 
-    val pulse = beatPulse.coerceIn(0f, 1f)
-    val flash = flashPulse.coerceIn(0f, 1f)
-    val peakTopColor = lerp(NeonPink, PeakAmber, (pulse * 0.65f + flash * 0.35f).coerceIn(0f, 1f))
-    val midColor = lerp(NeonViolet, NeonPink, (pulse * 0.45f + flash * 0.25f).coerceIn(0f, 1f))
-    val baseColor = lerp(NeonCyan, NeonMint, (pulse * 0.45f + flash * 0.35f).coerceIn(0f, 1f))
+    val bassP = beatPulse.coerceIn(0f, 1f)
+    val melP = melodyPulse.coerceIn(0f, 1f)
 
-    // Destello rápido en todo el fondo del panel en golpes muy fuertes
-    if (pulse > 0.18f || flash > 0.25f) {
+    // Resplandor dual en el fondo del panel: magenta/cian al centro (bajos) + violeta/dorado (melodía)
+    if (bassP > 0.12f || melP > 0.15f) {
         drawRect(
-            color = lerp(NeonPink, Color.White, flash * 0.5f)
-                .copy(alpha = (pulse * 0.14f + flash * 0.12f).coerceAtMost(0.24f))
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    lerp(NeonViolet, PeakAmber, melP).copy(alpha = (melP * 0.16f).coerceAtMost(0.22f)),
+                    lerp(NeonPink, Color.White, bassP * 0.22f).copy(alpha = (bassP * 0.20f).coerceAtMost(0.28f)),
+                    lerp(NeonViolet, PeakAmber, melP).copy(alpha = (melP * 0.16f).coerceAtMost(0.22f))
+                )
+            )
         )
     }
 
-    // Shockwave horizontal en la línea base cuando hay un golpe fuerte ("pa pa pam")
-    if (pulse > 0.05f || flash > 0.1f) {
-        drawLine(
-            color = lerp(NeonCyan, Color.White, (pulse * 0.5f + flash * 0.5f).coerceIn(0f, 1f))
-                .copy(alpha = 0.35f + pulse * 0.55f),
-            start = Offset(0f, baselineY),
-            end = Offset(totalWidth, baselineY),
-            strokeWidth = 2f + pulse * 6f + flash * 3f
-        )
-    } else {
-        drawLine(
-            color = NeonCyan.copy(alpha = 0.22f),
-            start = Offset(0f, baselineY),
-            end = Offset(totalWidth, baselineY),
-            strokeWidth = 1.5f
-        )
-    }
-
-    val reflectionBrush = Brush.verticalGradient(
-        colors = listOf(
-            baseColor.copy(alpha = 0.30f + pulse * 0.14f),
-            midColor.copy(alpha = 0.12f),
-            Color.Transparent
+    // Línea base reactiva al centro (bajos) y extremos (melodía)
+    drawLine(
+        brush = Brush.horizontalGradient(
+            colors = listOf(
+                lerp(NeonMint, PeakAmber, melP).copy(alpha = 0.28f + melP * 0.42f),
+                lerp(NeonCyan, NeonPink, bassP).copy(alpha = 0.45f + bassP * 0.50f),
+                lerp(NeonMint, PeakAmber, melP).copy(alpha = 0.28f + melP * 0.42f)
+            )
         ),
-        startY = baselineY,
-        endY = totalHeight
+        start = Offset(0f, baselineY),
+        end = Offset(totalWidth, baselineY),
+        strokeWidth = 1.6f + bassP * 4.5f + melP * 1.8f
     )
 
+    val halfCenter = (count - 1) / 2f
     for (i in 0 until count) {
         val rawLevel = bars[i].coerceIn(0f, 1f)
-        // Ligera expansión visual en drops para que se sienta la pegada
-        val boosted = (rawLevel * (1f + pulse * 0.16f)).coerceIn(0f, 1f)
-        val barHeight = (boosted * maxBarHeight).coerceAtLeast(4f)
+        // 0.0 = centro (bajos 25–250 Hz), 1.0 = extremos (agudos hasta 18 kHz)
+        val distFromCenter = (abs(i - halfCenter) / halfCenter).coerceIn(0f, 1f)
+        val isBassZone = distFromCenter < 0.36f
+        val boost = if (isBassZone) 1f + bassP * 0.15f else 1f + melP * 0.12f
+        val level = (rawLevel * boost).coerceIn(0f, 1f)
+
+        val barHeight = (level * maxBarHeight).coerceAtLeast(3.5f)
         val x = i * slotWidth + gap * 0.5f
         val topY = baselineY - barHeight
 
-        // Color de acento horizontal (cian -> menta -> violeta -> rosa -> naranja/ámbar)
-        val t = if (count > 1) i.toFloat() / (count - 1) else 0f
-        val bandTopColor = when {
-            t < 0.33f -> lerp(baseColor, midColor, t / 0.33f)
-            t < 0.66f -> lerp(midColor, peakTopColor, (t - 0.33f) / 0.33f)
-            else -> lerp(peakTopColor, NeonOrange, ((t - 0.66f) / 0.34f) * (0.45f + pulse * 0.55f))
+        // Color orgánico por zona de frecuencia
+        val topColor = when {
+            distFromCenter < 0.35f -> lerp(NeonPink, Color(0xFFFF6B00), bassP * 0.55f)
+            distFromCenter < 0.78f -> lerp(NeonViolet, PeakAmber, melP * 0.65f)
+            else -> lerp(NeonCyan, NeonMint, melP * 0.60f)
+        }
+        val baseColor = when {
+            distFromCenter < 0.35f -> lerp(NeonCyan, NeonPink, bassP * 0.45f)
+            distFromCenter < 0.78f -> lerp(NeonCyan, NeonViolet, 0.5f)
+            else -> lerp(NeonViolet, NeonMint, 0.45f)
         }
 
-        // Glow neón suave detrás de las barras con energía media/alta
-        if (boosted > 0.28f) {
+        // Glow suave detrás de barras con energía media/alta
+        if (level > 0.25f) {
             drawRoundRect(
-                color = bandTopColor.copy(alpha = (0.12f + boosted * 0.14f + pulse * 0.08f).coerceAtMost(0.32f)),
-                topLeft = Offset(x - 3f, topY - 4f),
-                size = Size(barWidth + 6f, barHeight + 6f),
-                cornerRadius = CornerRadius(barWidth * 0.6f, barWidth * 0.6f)
+                color = topColor.copy(alpha = (0.10f + level * 0.14f + (if (isBassZone) bassP else melP) * 0.10f).coerceAtMost(0.32f)),
+                topLeft = Offset(x - 2.5f, topY - 3f),
+                size = Size(barWidth + 5f, barHeight + 5f),
+                cornerRadius = CornerRadius(barWidth * 0.55f, barWidth * 0.55f)
             )
         }
 
-        val barBrush = Brush.verticalGradient(
-            colors = listOf(bandTopColor, midColor, baseColor),
-            startY = topY,
-            endY = baselineY
-        )
-
         drawRoundRect(
-            brush = barBrush,
+            brush = Brush.verticalGradient(
+                colors = listOf(topColor, baseColor),
+                startY = topY,
+                endY = baselineY
+            ),
             topLeft = Offset(x, topY),
             size = Size(barWidth, barHeight),
             cornerRadius = cornerRadius
         )
 
-        // Pico flotante brillante en ámbar/blanco en el drop
-        val peakValue = if (i < peaks.size) peaks[i].coerceIn(0f, 1f) else boosted
+        // Pico flotante
+        val peakValue = if (i < peaks.size) peaks[i].coerceIn(0f, 1f) else level
         if (peakValue > 0.03f) {
-            val peakY = (baselineY - (peakValue * (1f + pulse * 0.14f)).coerceAtMost(1f) * maxBarHeight - 6f)
+            val peakY = (baselineY - (peakValue * boost).coerceAtMost(1f) * maxBarHeight - 5.5f)
                 .coerceAtLeast(2f)
             drawRoundRect(
-                color = lerp(PeakAmber, Color.White, (pulse * 0.4f + flash * 0.6f).coerceIn(0f, 1f)),
+                color = lerp(PeakAmber, Color.White, if (isBassZone) bassP * 0.45f else melP * 0.40f),
                 topLeft = Offset(x, peakY),
-                size = Size(barWidth, 4f + flash * 2.5f),
+                size = Size(barWidth, 3.5f),
                 cornerRadius = CornerRadius(2f, 2f)
             )
         }
 
-        // Reflejo espejo vibrante
+        // Reflejo espejo inferior
         if (mirrored && mirrorMaxHeight > 4f) {
-            val reflectionHeight = (boosted * mirrorMaxHeight).coerceAtLeast(2f)
+            val reflectionHeight = (level * mirrorMaxHeight).coerceAtLeast(2f)
             drawRoundRect(
-                brush = reflectionBrush,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        baseColor.copy(alpha = 0.28f),
+                        Color.Transparent
+                    ),
+                    startY = baselineY,
+                    endY = baselineY + reflectionHeight
+                ),
                 topLeft = Offset(x, baselineY + 3f),
                 size = Size(barWidth, reflectionHeight),
                 cornerRadius = cornerRadius
@@ -184,66 +190,64 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBarSpectrum(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRadialSpectrum(
+private fun DrawScope.drawRadialSpectrum(
     bars: FloatArray,
     peaks: FloatArray,
     beatPulse: Float,
-    flashPulse: Float
+    melodyPulse: Float
 ) {
     val count = bars.size
     val center = Offset(size.width * 0.5f, size.height * 0.5f)
     val minDim = size.minDimension
-    val pulse = beatPulse.coerceIn(0f, 1f)
-    val flash = flashPulse.coerceIn(0f, 1f)
-    val innerRadius = minDim * (0.19f + pulse * 0.065f)
-    val maxRayLength = minDim * (0.28f + flash * 0.04f)
+    val bassP = beatPulse.coerceIn(0f, 1f)
+    val melP = melodyPulse.coerceIn(0f, 1f)
+    val innerRadius = minDim * (0.19f + bassP * 0.06f)
+    val maxRayLength = minDim * (0.28f + melP * 0.04f)
 
-    // Onda expansiva doble en golpes fuertes ("pa pa pam")
-    if (pulse > 0.08f) {
+    if (bassP > 0.08f) {
         drawCircle(
-            color = lerp(NeonPink, Color.White, flash * 0.5f).copy(alpha = (pulse * 0.55f).coerceAtMost(0.6f)),
-            radius = minDim * (0.24f + (1f - pulse) * 0.28f),
+            color = lerp(NeonPink, Color.White, bassP * 0.35f).copy(alpha = (bassP * 0.52f).coerceAtMost(0.6f)),
+            radius = minDim * (0.24f + (1f - bassP) * 0.26f),
             center = center,
-            style = Stroke(width = 3f + pulse * 5f)
+            style = Stroke(width = 3f + bassP * 4.5f)
         )
     }
 
-    // Anillo shockwave reactivo al golpe del bajo
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                lerp(NeonViolet, NeonPink, pulse).copy(alpha = 0.25f + pulse * 0.30f),
-                NeonCyan.copy(alpha = 0.08f + pulse * 0.12f),
+                lerp(NeonViolet, NeonPink, bassP).copy(alpha = 0.22f + bassP * 0.28f),
+                lerp(NeonCyan, PeakAmber, melP).copy(alpha = 0.08f + melP * 0.14f),
                 Color.Transparent
             ),
             center = center,
-            radius = innerRadius * (1.8f + pulse * 0.7f)
+            radius = innerRadius * (1.8f + bassP * 0.6f)
         ),
-        radius = innerRadius * (1.8f + pulse * 0.7f),
+        radius = innerRadius * (1.8f + bassP * 0.6f),
         center = center
     )
 
     drawCircle(
-        color = lerp(NeonCyan, PeakAmber, pulse).copy(alpha = 0.55f + pulse * 0.4f),
+        color = lerp(NeonCyan, NeonPink, bassP).copy(alpha = 0.58f + bassP * 0.38f),
         radius = innerRadius,
         center = center,
-        style = Stroke(width = 3f + pulse * 4f)
+        style = Stroke(width = 2.8f + bassP * 3.5f)
     )
 
+    val halfCenter = (count - 1) / 2f
     val angleStep = (2.0 * PI) / count
     for (i in 0 until count) {
-        val level = (bars[i].coerceIn(0f, 1f) * (1f + pulse * 0.18f)).coerceIn(0f, 1f)
+        val distFromCenter = (abs(i - halfCenter) / halfCenter).coerceIn(0f, 1f)
+        val level = (bars[i].coerceIn(0f, 1f) * (1f + if (distFromCenter < 0.36f) bassP * 0.16f else melP * 0.12f)).coerceIn(0f, 1f)
         val angle = i * angleStep - PI / 2.0
         val cosA = cos(angle).toFloat()
         val sinA = sin(angle).toFloat()
-        val len = (level * maxRayLength).coerceAtLeast(8f)
+        val len = (level * maxRayLength).coerceAtLeast(7f)
 
-        val t = i.toFloat() / count
         val rayColor = when {
-            t < 0.25f -> lerp(NeonCyan, NeonMint, t / 0.25f)
-            t < 0.5f -> lerp(NeonMint, NeonViolet, (t - 0.25f) / 0.25f)
-            t < 0.75f -> lerp(NeonViolet, NeonPink, (t - 0.5f) / 0.25f)
-            else -> lerp(NeonPink, PeakAmber, (t - 0.75f) / 0.25f)
+            distFromCenter < 0.35f -> lerp(NeonPink, Color(0xFFFF6B00), bassP * 0.5f)
+            distFromCenter < 0.78f -> lerp(NeonViolet, PeakAmber, melP * 0.65f)
+            else -> lerp(NeonCyan, NeonMint, melP * 0.55f)
         }
 
         val start = Offset(center.x + cosA * (innerRadius + 4f), center.y + sinA * (innerRadius + 4f))
@@ -253,16 +257,16 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRadialSpectrum(
             color = rayColor,
             start = start,
             end = end,
-            strokeWidth = (minDim * 0.022f).coerceAtLeast(4f),
+            strokeWidth = (minDim * 0.018f).coerceAtLeast(3.5f),
             cap = StrokeCap.Round
         )
 
         val peak = if (i < peaks.size) peaks[i].coerceIn(0f, 1f) else level
         if (peak > 0.08f) {
-            val peakDist = innerRadius + 12f + (peak * maxRayLength)
+            val peakDist = innerRadius + 10f + (peak * maxRayLength)
             drawCircle(
-                color = lerp(PeakAmber, Color.White, pulse * 0.35f),
-                radius = 3.5f,
+                color = lerp(PeakAmber, Color.White, bassP * 0.35f),
+                radius = 3f,
                 center = Offset(center.x + cosA * peakDist, center.y + sinA * peakDist)
             )
         }

@@ -16,46 +16,49 @@ class SpectrumProcessorTest {
 
     @Test
     fun silence_producesZeroBarsAndZeroPeaks() {
-        val processor = SpectrumProcessor(numBars = 28, fftSize = 512)
-        val silence = FloatArray(512) { 0f }
+        val processor = SpectrumProcessor(numBars = 40, fftSize = 2048)
+        val silence = FloatArray(2048) { 0f }
 
         val bars = processor.processPcm(silence, sampleRate = 44100)
         val peaks = processor.getPeaks()
 
-        assertEquals(28, bars.size)
-        assertEquals(28, peaks.size)
+        assertEquals(40, bars.size)
+        assertEquals(40, peaks.size)
         assertTrue(bars.all { it == 0f })
         assertTrue(peaks.all { it == 0f })
     }
 
     @Test
-    fun sine440Hz_concentratesEnergyInMidBandsAndStaysNormalized() {
-        val processor = SpectrumProcessor(numBars = 28, fftSize = 512)
-        val sine = generateSine(freqHz = 440.0, sampleRate = 44100, size = 512)
+    fun symmetricMirror_matchesLeftAndRightHalvesExactly() {
+        val processor = SpectrumProcessor(numBars = 40, fftSize = 2048)
+        val sine = generateSine(freqHz = 120.0, sampleRate = 44100, size = 2048, amp = 0.7f)
 
-        // Procesa varios frames para que EMA alcance estado cercano al real
-        var bars = FloatArray(28)
-        repeat(8) {
-            bars = processor.processPcm(sine, sampleRate = 44100)
-        }
+        val bars = processor.processPcm(sine, sampleRate = 44100)
         val peaks = processor.getPeaks()
 
-        assertTrue(bars.all { it in 0f..1f })
-        assertTrue(peaks.all { it in 0f..1f })
+        for (i in 0 until 20) {
+            assertEquals("Simetría de barra $i vs ${39 - i}", bars[i], bars[39 - i], 0.0001f)
+            assertEquals("Simetría de pico $i vs ${39 - i}", peaks[i], peaks[39 - i], 0.0001f)
+        }
+    }
 
-        val maxBarIndex = bars.indices.maxByOrNull { bars[it] } ?: -1
-        assertTrue("El pico de 440 Hz debe tener energía significativa", bars[maxBarIndex] > 0.5f)
-        assertTrue(
-            "El pico de 440 Hz debe caer en bandas medias-bajas (índice actual: $maxBarIndex)",
-            maxBarIndex in 6..14
-        )
-        assertTrue("Las bandas muy altas deben tener mucha menos energía", bars.last() < bars[maxBarIndex] * 0.4f)
+    @Test
+    fun bassVsMelodySeparation_distinguishes80HzFrom1200Hz() {
+        val bassProc = SpectrumProcessor(numBars = 40, fftSize = 2048)
+        val bassTone = generateSine(freqHz = 80.0, sampleRate = 44100, size = 2048, amp = 0.8f)
+        repeat(6) { bassProc.processPcm(bassTone, sampleRate = 44100) }
+        assertTrue("80 Hz debe activar principalmente bassEnergy", bassProc.getBassEnergy() > bassProc.getMelodyEnergy())
+
+        val melProc = SpectrumProcessor(numBars = 40, fftSize = 2048)
+        val melTone = generateSine(freqHz = 1200.0, sampleRate = 44100, size = 2048, amp = 0.8f)
+        repeat(6) { melProc.processPcm(melTone, sampleRate = 44100) }
+        assertTrue("1200 Hz debe activar principalmente melodyEnergy", melProc.getMelodyEnergy() > melProc.getBassEnergy())
     }
 
     @Test
     fun decayAndReset_reduceLevelsTowardZero() {
-        val processor = SpectrumProcessor(numBars = 28, fftSize = 512)
-        val sine = generateSine(freqHz = 1000.0, sampleRate = 44100, size = 512)
+        val processor = SpectrumProcessor(numBars = 40, fftSize = 2048)
+        val sine = generateSine(freqHz = 1000.0, sampleRate = 44100, size = 2048)
 
         val active = processor.processPcm(sine, sampleRate = 44100)
         val activeSum = active.sum()
@@ -71,12 +74,12 @@ class SpectrumProcessorTest {
 
     @Test
     fun kickDrop_triggersBeatPulseAndRaisesBassEnergy() {
-        val processor = SpectrumProcessor(numBars = 32, fftSize = 1024)
-        val quiet = generateSine(freqHz = 80.0, sampleRate = 44100, size = 1024, amp = 0.04f)
+        val processor = SpectrumProcessor(numBars = 40, fftSize = 2048)
+        val quiet = generateSine(freqHz = 80.0, sampleRate = 44100, size = 2048, amp = 0.04f)
         repeat(6) { processor.processPcm(quiet, sampleRate = 44100) }
         val quietPulse = processor.getBeatPulse()
 
-        val drop = generateSine(freqHz = 80.0, sampleRate = 44100, size = 1024, amp = 0.95f)
+        val drop = generateSine(freqHz = 80.0, sampleRate = 44100, size = 2048, amp = 0.95f)
         processor.processPcm(drop, sampleRate = 44100)
         val dropPulse = processor.getBeatPulse()
         val bass = processor.getBassEnergy()

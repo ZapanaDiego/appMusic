@@ -8,22 +8,11 @@ import androidx.media3.common.util.UnstableApi
 import com.diego.epicmusic.domain.audio.SpectrumProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
- * Snapshot de espectro con timestamp de reproducción compensado por latencia de AudioTrack.
+ * AudioProcessor pass-through con análisis FFT 2048 inmediato (sin cola de espera artificial).
+ * Solo consume CPU cuando [SpectrumHub.isVisualizerActive] es true.
  */
-data class SpectrumSnapshot(
-    val displayAtElapsedMs: Long,
-    val bars: FloatArray,
-    val peaks: FloatArray,
-    val bass: Float,
-    val mid: Float,
-    val high: Float,
-    val beatPulse: Float,
-    val flashPulse: Float
-)
-
 @UnstableApi
 class FftAudioProcessor(
     private val minIntervalMs: Long = DEFAULT_MIN_INTERVAL_MS
@@ -39,9 +28,6 @@ class FftAudioProcessor(
     private var writeIndex = 0
     private var filledCount = 0
     private var lastProcessTimeMs = 0L
-
-    // Cola lock-free de snapshots retardados para sincronizar el visualizador con el sonido real
-    private val delayedQueue = ConcurrentLinkedQueue<SpectrumSnapshot>()
 
     override fun onConfigure(
         inputAudioFormat: AudioProcessor.AudioFormat
@@ -70,38 +56,10 @@ class FftAudioProcessor(
             analyzePcm16(inputBuffer, remaining)
         }
 
-        // Pass-through intacto sin modificar los samples de salida
+        // Pass-through intacto sin alterar el audio
         val output = replaceOutputBuffer(remaining)
         output.put(inputBuffer)
         output.flip()
-    }
-
-    /**
-     * Drena hacia [SpectrumHub] el snapshot más reciente cuyo timestamp ya alcanzó la salida real.
-     * Llamado a ~60 Hz desde [PlaybackService] únicamente cuando el visualizador está visible.
-     */
-    fun flushReadySnapshots() {
-        val now = SystemClock.elapsedRealtime()
-        var latestReady: SpectrumSnapshot? = null
-        while (true) {
-            val head = delayedQueue.peek() ?: break
-            if (head.displayAtElapsedMs <= now) {
-                latestReady = delayedQueue.poll()
-            } else {
-                break
-            }
-        }
-        latestReady?.let { snap ->
-            SpectrumHub.update(
-                newBars = snap.bars,
-                newPeaks = snap.peaks,
-                bass = snap.bass,
-                mid = snap.mid,
-                high = snap.high,
-                pulse = snap.beatPulse,
-                flash = snap.flashPulse
-            )
-        }
     }
 
     private fun analyzePcm16(inputBuffer: ByteBuffer, remainingBytes: Int) {
@@ -139,45 +97,25 @@ class FftAudioProcessor(
             fftInput[i] = ringBuffer[(writeIndex + i) % FFT_SIZE]
         }
 
+        // Publicación inmediata (0 ms de espera artificial)
         val bars = spectrumProcessor.processPcm(fftInput, inputAudioFormat.sampleRate)
-        val delayMs = SpectrumHub.syncDelayMs.value
-        val snapshot = SpectrumSnapshot(
-            displayAtElapsedMs = now + delayMs,
-            bars = bars,
-            peaks = spectrumProcessor.getPeaks(),
+        SpectrumHub.update(
+            newBars = bars,
+            newPeaks = spectrumProcessor.getPeaks(),
             bass = spectrumProcessor.getBassEnergy(),
-            mid = spectrumProcessor.getMidEnergy(),
+            melody = spectrumProcessor.getMelodyEnergy(),
             high = spectrumProcessor.getHighEnergy(),
-            beatPulse = spectrumProcessor.getBeatPulse(),
-            flashPulse = spectrumProcessor.getFlashPulse()
+            pulse = spectrumProcessor.getBeatPulse(),
+            melodyFlash = spectrumProcessor.getMelodyPulse()
         )
-        if (delayMs <= 0L) {
-            SpectrumHub.update(
-                newBars = snapshot.bars,
-                newPeaks = snapshot.peaks,
-                bass = snapshot.bass,
-                mid = snapshot.mid,
-                high = snapshot.high,
-                pulse = snapshot.beatPulse,
-                flash = snapshot.flashPulse
-            )
-        } else {
-            // Limita la cola para evitar crecimiento tras pausas o seeks
-            while (delayedQueue.size > 48) {
-                delayedQueue.poll()
-            }
-            delayedQueue.offer(snapshot)
-        }
     }
 
     override fun onFlush() {
-        delayedQueue.clear()
         clearRingBuffer()
         spectrumProcessor.reset()
     }
 
     override fun onReset() {
-        delayedQueue.clear()
         clearRingBuffer()
         spectrumProcessor.reset()
         SpectrumHub.clear()
@@ -192,7 +130,7 @@ class FftAudioProcessor(
     }
 
     companion object {
-        private const val FFT_SIZE = 1024
+        private const val FFT_SIZE = 2048
         private const val BYTES_PER_SAMPLE_16BIT = 2
         private const val DEFAULT_MIN_INTERVAL_MS = 16L
     }

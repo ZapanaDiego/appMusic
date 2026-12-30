@@ -42,7 +42,6 @@ class PlaybackService : MediaSessionService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var notificationPulseJob: Job? = null
-    private var spectrumFlushJob: Job? = null
 
     @Volatile
     private var artworkFrameIndex = 0
@@ -51,10 +50,8 @@ class PlaybackService : MediaSessionService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 startNotificationColorPulse()
-                startSpectrumFlushLoop()
             } else {
                 stopNotificationColorPulse()
-                stopSpectrumFlushLoop()
                 SpectrumHub.clear()
                 refreshNotificationSafe()
             }
@@ -174,27 +171,6 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private fun startSpectrumFlushLoop() {
-        spectrumFlushJob?.cancel()
-        spectrumFlushJob = serviceScope.launch {
-            while (isActive) {
-                val p = player ?: break
-                if (!p.isPlaying) break
-                if (SpectrumHub.isVisualizerActive) {
-                    fftProcessor.flushReadySnapshots()
-                    delay(16L) // ~60 Hz cuando la pantalla del reproductor está visible
-                } else {
-                    delay(120L) // Casi 0% CPU en segundo plano o pantalla apagada
-                }
-            }
-        }
-    }
-
-    private fun stopSpectrumFlushLoop() {
-        spectrumFlushJob?.cancel()
-        spectrumFlushJob = null
-    }
-
     private fun stopNotificationColorPulse() {
         notificationPulseJob?.cancel()
         notificationPulseJob = null
@@ -231,7 +207,6 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         stopNotificationColorPulse()
-        stopSpectrumFlushLoop()
         serviceScope.cancel()
         SpectrumHub.clear()
         mediaSession?.run {
