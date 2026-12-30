@@ -114,29 +114,38 @@ fun NowPlayingScreen(
     }
 
     val bassColor = lerp(NeonCyan, NeonPink, (beatPulse * 0.85f + bassEnergy * 0.15f).coerceIn(0f, 1f))
-    val melodyColor = lerp(NeonViolet, PeakAmber, (melodyPulse * 0.75f + melodyEnergy * 0.25f).coerceIn(0f, 1f))
-    val primaryAura = bassColor
-    val secondaryAura = melodyColor
+    val melodyColor = lerp(NeonViolet, PeakAmber, (melodyPulse * 0.80f + melodyEnergy * 0.20f).coerceIn(0f, 1f))
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(BgAbyssal)
             .drawBehind {
-                val radius = size.minDimension * (0.58f + bassEnergy * 0.22f + beatPulse * 0.26f)
-                val center = Offset(size.width * 0.5f, size.height * 0.36f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            primaryAura.copy(alpha = (0.14f + bassEnergy * 0.20f + beatPulse * 0.26f).coerceAtMost(0.55f)),
-                            secondaryAura.copy(alpha = (0.06f + melodyEnergy * 0.14f + melodyPulse * 0.16f).coerceAtMost(0.34f)),
-                            Color.Transparent
-                        ),
-                        center = center,
-                        radius = radius
+                // Mitad IZQUIERDA: luz exclusiva de BAJOS con degradado suave hacia el centro
+                val bassAlpha = (0.12f + bassEnergy * 0.20f + beatPulse * 0.30f).coerceIn(0f, 0.56f)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0.0f to bassColor.copy(alpha = bassAlpha),
+                        0.38f to bassColor.copy(alpha = bassAlpha * 0.45f),
+                        0.50f to Color.Transparent,
+                        startX = 0f,
+                        endX = size.width
                     ),
-                    radius = radius,
-                    center = center
+                    size = androidx.compose.ui.geometry.Size(size.width * 0.5f, size.height)
+                )
+
+                // Mitad DERECHA: luz exclusiva de MELODÍA con degradado suave desde el centro
+                val melAlpha = (0.10f + melodyEnergy * 0.18f + melodyPulse * 0.26f).coerceIn(0f, 0.50f)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0.50f to Color.Transparent,
+                        0.62f to melodyColor.copy(alpha = melAlpha * 0.45f),
+                        1.0f to melodyColor.copy(alpha = melAlpha),
+                        startX = 0f,
+                        endX = size.width
+                    ),
+                    topLeft = Offset(size.width * 0.5f, 0f),
+                    size = androidx.compose.ui.geometry.Size(size.width * 0.5f, size.height)
                 )
             }
     ) {
@@ -171,7 +180,7 @@ fun NowPlayingScreen(
                     )
                     Text(
                         text = track?.folderName ?: uiState.selectedFolder,
-                        color = secondaryAura,
+                        color = NeonCyan,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -195,8 +204,8 @@ fun NowPlayingScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Reactive neon circular emblem: escala con BAJOS, halo brilla con MELODÍA
-            val emblemScale = 1f + beatPulse * 0.17f + bassEnergy * 0.05f
+            // Emblema circular de la musiquita: se mueve SOLO al ritmo de los BAJOS
+            val emblemScale = 1f + beatPulse * 0.18f + bassEnergy * 0.05f
             Box(
                 modifier = Modifier
                     .size(102.dp)
@@ -208,15 +217,15 @@ fun NowPlayingScreen(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                primaryAura.copy(alpha = 0.35f + bassEnergy * 0.25f + beatPulse * 0.20f),
+                                bassColor.copy(alpha = 0.32f + bassEnergy * 0.22f + beatPulse * 0.24f),
                                 BgSurfaceElevated
                             )
                         )
                     )
                     .border(
-                        width = (2f + beatPulse * 2.5f).dp,
+                        width = (2f + beatPulse * 2.8f).dp,
                         brush = Brush.linearGradient(
-                            colors = listOf(secondaryAura, primaryAura, NeonPink)
+                            colors = listOf(bassColor, NeonViolet, melodyColor)
                         ),
                         shape = CircleShape
                     ),
@@ -269,11 +278,11 @@ fun NowPlayingScreen(
                         val selected = mode == vizMode
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (selected) primaryAura.copy(alpha = 0.24f) else BgSurface,
+                            color = if (selected) bassColor.copy(alpha = 0.22f) else BgSurface,
                             modifier = Modifier
                                 .border(
                                     width = 1.dp,
-                                    color = if (selected) secondaryAura else Color(0xFF25253A),
+                                    color = if (selected) NeonCyan else Color(0xFF25253A),
                                     shape = RoundedCornerShape(12.dp)
                                 )
                                 .clip(RoundedCornerShape(12.dp))
@@ -330,16 +339,21 @@ fun NowPlayingScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Wide vibrant symmetric visualizer
+            // Wide vibrant symmetric visualizer con borde degradado Bajos (izq) -> Melodía (der)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(BgSurface.copy(alpha = 0.58f))
+                    .background(BgSurface.copy(alpha = 0.56f))
                     .border(
-                        width = (1f + beatPulse * 1.8f + melodyPulse * 1.0f).dp,
-                        color = lerp(primaryAura, secondaryAura, melodyPulse).copy(alpha = (0.20f + beatPulse * 0.52f + melodyPulse * 0.28f).coerceAtMost(0.95f)),
+                        width = (1.2f + maxOf(beatPulse, melodyPulse) * 1.6f).dp,
+                        brush = Brush.horizontalGradient(
+                            0.0f to bassColor.copy(alpha = (0.25f + beatPulse * 0.70f).coerceAtMost(0.95f)),
+                            0.46f to Color(0xFF25253A),
+                            0.54f to Color(0xFF25253A),
+                            1.0f to melodyColor.copy(alpha = (0.25f + melodyPulse * 0.65f).coerceAtMost(0.92f))
+                        ),
                         shape = RoundedCornerShape(22.dp)
                     )
                     .padding(horizontal = 8.dp, vertical = 12.dp)
@@ -422,8 +436,8 @@ fun NowPlayingScreen(
                 },
                 enabled = track != null && totalDurationMs > 0L,
                 colors = SliderDefaults.colors(
-                    thumbColor = secondaryAura,
-                    activeTrackColor = secondaryAura,
+                    thumbColor = bassColor,
+                    activeTrackColor = bassColor,
                     inactiveTrackColor = BgSurfaceElevated
                 ),
                 modifier = Modifier.fillMaxWidth()
@@ -496,19 +510,19 @@ fun NowPlayingScreen(
                     )
                 }
 
-                // Main Play/Pause pulsing circular button
+                // Botón Play/Pause: movimiento y color siguen SOLO el ritmo de los BAJOS
                 Box(
                     modifier = Modifier
                         .size(72.dp)
                         .graphicsLayer {
-                            val s = 1f + beatPulse * 0.08f
+                            val s = 1f + beatPulse * 0.14f + bassEnergy * 0.04f
                             scaleX = s
                             scaleY = s
                         }
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
-                                colors = listOf(primaryAura, secondaryAura)
+                                colors = listOf(bassColor, NeonViolet)
                             )
                         )
                         .clickable { onTogglePlayPause() },

@@ -84,31 +84,45 @@ private fun DrawScope.drawSymmetricBarSpectrum(
     val bassP = beatPulse.coerceIn(0f, 1f)
     val melP = melodyPulse.coerceIn(0f, 1f)
 
-    // Resplandor dual en el fondo del panel: magenta/cian al centro (bajos) + violeta/dorado (melodía)
-    if (bassP > 0.12f || melP > 0.15f) {
+    // Luces estrictamente separadas por un espacio central degradado:
+    // Mitad IZQUIERDA = BAJOS (cian/rosa), Mitad DERECHA = MELODÍA (violeta/dorado)
+    if (bassP > 0.08f) {
         drawRect(
             brush = Brush.horizontalGradient(
-                colors = listOf(
-                    lerp(NeonViolet, PeakAmber, melP).copy(alpha = (melP * 0.16f).coerceAtMost(0.22f)),
-                    lerp(NeonPink, Color.White, bassP * 0.22f).copy(alpha = (bassP * 0.20f).coerceAtMost(0.28f)),
-                    lerp(NeonViolet, PeakAmber, melP).copy(alpha = (melP * 0.16f).coerceAtMost(0.22f))
-                )
-            )
+                0.0f to lerp(NeonCyan, NeonPink, bassP).copy(alpha = (bassP * 0.28f).coerceAtMost(0.32f)),
+                0.42f to NeonPink.copy(alpha = (bassP * 0.10f).coerceAtMost(0.14f)),
+                0.49f to Color.Transparent,
+                startX = 0f,
+                endX = totalWidth
+            ),
+            size = Size(totalWidth * 0.5f, totalHeight)
+        )
+    }
+    if (melP > 0.08f) {
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0.51f to Color.Transparent,
+                0.58f to NeonViolet.copy(alpha = (melP * 0.10f).coerceAtMost(0.14f)),
+                1.0f to lerp(NeonViolet, PeakAmber, melP).copy(alpha = (melP * 0.26f).coerceAtMost(0.30f)),
+                startX = 0f,
+                endX = totalWidth
+            ),
+            topLeft = Offset(totalWidth * 0.5f, 0f),
+            size = Size(totalWidth * 0.5f, totalHeight)
         )
     }
 
-    // Línea base reactiva al centro (bajos) y extremos (melodía)
+    // Línea base con transición suave: izquierda (BAJOS) -> centro neutro -> derecha (MELODÍA)
     drawLine(
         brush = Brush.horizontalGradient(
-            colors = listOf(
-                lerp(NeonMint, PeakAmber, melP).copy(alpha = 0.28f + melP * 0.42f),
-                lerp(NeonCyan, NeonPink, bassP).copy(alpha = 0.45f + bassP * 0.50f),
-                lerp(NeonMint, PeakAmber, melP).copy(alpha = 0.28f + melP * 0.42f)
-            )
+            0.0f to lerp(NeonCyan, NeonPink, bassP).copy(alpha = 0.45f + bassP * 0.50f),
+            0.46f to Color(0xFF28283E),
+            0.54f to Color(0xFF28283E),
+            1.0f to lerp(NeonViolet, PeakAmber, melP).copy(alpha = 0.40f + melP * 0.50f)
         ),
         start = Offset(0f, baselineY),
         end = Offset(totalWidth, baselineY),
-        strokeWidth = 1.6f + bassP * 4.5f + melP * 1.8f
+        strokeWidth = 1.8f + maxOf(bassP, melP) * 4.2f
     )
 
     val halfCenter = (count - 1) / 2f
