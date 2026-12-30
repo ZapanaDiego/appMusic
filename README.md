@@ -6,6 +6,12 @@ Optimizado para funcionar con máxima fluidez y mínimo consumo en dispositivos 
 
 ---
 
+## Demostración en vivo
+
+<p align="center">
+  <img src="docs/screenshots/00_demo_epicmusic.gif" alt="Demostración en vivo de EpicMusic Player v2.2" width="270" />
+</p>
+
 ## Capturas reales en dispositivo
 
 | Biblioteca `EpicMusic` (v2.2 release) | Cola aleatoria ponderada (`10x / 4x / 2x / 1x`) | Diálogo de borrado permanente |
