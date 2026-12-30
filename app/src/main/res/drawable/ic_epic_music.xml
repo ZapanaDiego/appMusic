@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF0A0A0F"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Neon CAVA bars icon -->
+    <path
+        android:fillColor="#FF00D4FF"
+        android:pathData="M24,62h8v20h-8z" />
+    <path
+        android:fillColor="#FF00D4FF"
+        android:pathData="M36,46h8v36h-8z" />
+    <path
+        android:fillColor="#FF7B2FFF"
+        android:pathData="M48,28h8v54h-8z" />
+    <path
+        android:fillColor="#FF7B2FFF"
+        android:pathData="M60,38h8v44h-8z" />
+    <path
+        android:fillColor="#FFFF2D78"
+        android:pathData="M72,50h8v32h-8z" />
+    <!-- Floating peak caps -->
+    <path
+        android:fillColor="#FFFFB700"
+        android:pathData="M24,56h8v3h-8zM36,40h8v3h-8zM48,22h8v3h-8zM60,32h8v3h-8zM72,44h8v3h-8z" />
+</vector>
